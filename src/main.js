@@ -105,6 +105,12 @@ async function fetchBatches(page = 1) {
       if (!fbResponse.ok) throw new Error(`Fallback also failed with status ${fbResponse.status}`);
       data = await fbResponse.json();
       data.success = true; // AllOrigins returns raw data
+    } catch (err2) {
+      console.log("All proxies failed. Using static offline fallback data...", err2);
+      // Absolute last resort: use static data we saved in public folder
+      const offlineRes = await fetch('/fallback-data.json');
+      if (!offlineRes.ok) throw new Error('Complete failure.');
+      data = await offlineRes.json();
     }
     
     if (!data || !data.data) {
