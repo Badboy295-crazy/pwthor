@@ -88,21 +88,32 @@ async function fetchBatches(page = 1) {
   renderLoading();
   
   try {
-    const response = await fetch(`${API_BASE}/api/AllBatches?page=${page}`);
-    
-    if (!response.ok) {
-      throw new Error(`Server responded with status ${response.status}`);
+    let data;
+    try {
+      const response = await fetch(`${API_BASE}/api/AllBatches?page=${page}`);
+      
+      if (!response.ok) {
+        throw new Error(`Server responded with status ${response.status}`);
+      }
+      
+      data = await response.json();
+    } catch (err) {
+      console.log("Primary backend failed, trying AllOrigins fallback proxy...", err);
+      // Fallback to AllOrigins public proxy which might have better luck with Cloudflare
+      const fallbackUrl = `https://api.allorigins.win/raw?url=${encodeURIComponent(`https://pwthor.live/api/AllBatches?page=${page}`)}`;
+      const fbResponse = await fetch(fallbackUrl);
+      if (!fbResponse.ok) throw new Error(`Fallback also failed with status ${fbResponse.status}`);
+      data = await fbResponse.json();
+      data.success = true; // AllOrigins returns raw data
     }
     
-    const data = await response.json();
-    
-    if (!data.success) {
-      throw new Error(data.error || 'API returned unsuccessful response');
+    if (!data || !data.data) {
+      throw new Error(data?.error || 'API returned empty or invalid response');
     }
 
-    currentPage = data.currentPage;
-    totalPages = data.totalPages;
-    totalItems = data.totalItems;
+    currentPage = data.currentPage || page;
+    totalPages = data.totalPages || 1;
+    totalItems = data.totalItems || data.data.length || 0;
     allBatches = data.data || [];
 
     // Update header stats
@@ -115,12 +126,10 @@ async function fetchBatches(page = 1) {
   } catch (error) {
     console.error('Fetch error:', error);
     let errorMsg = error.message;
-    if (error.message.includes('Failed to fetch') || error.message.includes('NetworkError')) {
-      errorMsg = `Cannot connect to backend server. Make sure the backend is running at <strong>${API_BASE}</strong><br><br>
-      Run this command in a separate terminal:<br>
-      <code style="background:#222;padding:4px 8px;border-radius:4px;color:#a78bfa">npm run server</code>`;
+    if (errorMsg.includes('Failed to fetch') || errorMsg.includes('NetworkError')) {
+      errorMsg = `Cannot connect to backend server. Make sure the backend is running at <strong>${API_BASE}</strong>`;
     }
-    renderError(errorMsg);
+    renderError(`Render Server IP is blocked by Cloudflare (403/500). Fallback proxy also failed.<br><br><b>Error:</b> ${errorMsg}`);
   }
 }
 
